@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Teleprompter</title>
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Inter:wght@400;500;600;700&family=Source+Serif+4:wght@400;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e0e10);--ink:light-dark(#121214,#f1f1f3);--mute:light-dark(#62626b,#a2a2ab);--line:light-dark(#e3e3e8,#2a2a30);--card:light-dark(#f5f5f7,#18181c);--acc:#e5322d;--accInk:#fff}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-weight:500}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+input,select{font-size:16px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:0 12px}
+label{font-size:14px;color:var(--mute);display:grid;gap:6px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#top{background:#000;color:#fff;display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding:12px max(16px,calc((100% - 1240px)/2))}
+#top h1{font-size:22px;margin:0 auto 0 0;display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:-.01em}
+#top h1 i{width:12px;height:12px;border-radius:50%;background:var(--acc);box-shadow:0 0 0 4px #e5322d40}
+#top select,#top button{background:#1c1c20;border-color:#333;color:#fff}
+#top select{max-width:240px}
+</style>
+<header id="top">
+  <h1><i></i>Teleprompter</h1>
+  <select id="pick" aria-label="Skript wählen"></select>
+  <button id="new">Neues Skript</button>
+  <button id="del">Löschen</button>
+</header>
+
+<style>
+main{max-width:1240px;margin:0 auto;padding:20px 16px 48px;display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:24px}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}}
+.ed{display:grid;gap:12px;align-content:start}
+#title{font-size:24px;font-weight:700;border:0;border-bottom:2px solid var(--line);border-radius:0;padding:0 2px;background:transparent}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.bar button{padding:0 12px;font-size:15px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:middle}
+#txt{width:100%;min-height:52vh;resize:vertical;border:1px solid var(--line);border-radius:14px;padding:16px;font-size:17px;line-height:1.6;background:var(--card)}
+.stats{font-size:14px;color:var(--mute);display:flex;flex-wrap:wrap;gap:4px 16px}
+.stats b{color:var(--ink);font-weight:600}
+.help{font-size:14px;color:var(--mute);margin:0}
+.help code{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:13px}
+</style>
+<main>
+<section class="ed">
+  <input id="title" aria-label="Titel des Skripts">
+  <div class="bar">
+    <button id="b1"><span class="dot" id="d1"></span><span id="l1">Sprecher 1</span></button>
+    <button id="b2"><span class="dot" id="d2"></span><span id="l2">Sprecher 2</span></button>
+    <button id="bEm"><b>Betonen</b></button>
+    <button id="bPz">Pause</button>
+    <button id="bCopy">Text kopieren</button>
+  </div>
+  <textarea id="txt" spellcheck="true" aria-label="Skripttext"></textarea>
+  <div class="stats"><span><b id="sW">0</b> Wörter</span><span>Sprechdauer ca. <b id="sT">0:00</b></span><span id="sMsg"></span></div>
+  <p class="help">Zeile mit <code>1:</code> oder <code>2:</code> beginnen = Sprecherwechsel. <code>*so*</code> wird betont, <code>[PAUSE]</code> zeigt eine Atempause. Skripte werden auf diesem Gerät gespeichert.</p>
+</section>
+
+<style>
+.side{display:grid;gap:18px;align-content:start}
+.pv{position:relative;aspect-ratio:4/3;background:#000;border-radius:16px;overflow:hidden}
+.pv .stage{position:absolute;inset:0}
+#go{min-height:60px;font-size:19px;font-weight:700;background:var(--acc);color:var(--accInk);border:0;border-radius:14px;width:100%}
+.set{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.set .full{grid-column:1/-1}
+.rng{display:flex;justify-content:space-between}
+.rng output{color:var(--ink);font-weight:600}
+input[type=range]{accent-color:var(--acc);min-height:32px;padding:0;border:0;background:none;width:100%}
+input[type=color]{padding:4px;width:100%}
+.tog{display:flex;flex-wrap:wrap;gap:8px}
+.tog button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+h2{font-size:15px;margin:4px 0 -4px;font-weight:600}
+</style>
+<aside class="side">
+  <div class="pv" aria-label="Vorschau"><div class="stage" id="pvStage"></div></div>
+  <button id="go">Teleprompter starten</button>
+  <h2>Darstellung</h2>
+  <div class="set">
+    <label class="full">Schrift
+      <select id="font"><option>Atkinson Hyperlegible</option><option>Inter</option><option>Source Serif 4</option></select>
+    </label>
+    <label class="full">Sprache der Spracherkennung
+      <select id="lang"><option value="de-AT">Deutsch (Österreich)</option><option value="de-DE">Deutsch (Deutschland)</option><option value="de-CH">Deutsch (Schweiz)</option><option value="en-GB">Englisch</option><option value="it-IT">Italienisch</option></select>
+    </label>
+    <label><span class="rng">Schriftgröße <output id="oSize"></output></span><input type="range" id="size" min="28" max="130" step="2"></label>
+    <label><span class="rng">Zeilenabstand <output id="oLh"></output></span><input type="range" id="lh" min="1.1" max="2" step="0.05"></label>
+    <label><span class="rng">Seitenrand <output id="oMargin"></output></span><input type="range" id="margin" min="0" max="30" step="1"></label>
+    <label><span class="rng">Leselinie <output id="oRead"></output></span><input type="range" id="read" min="15" max="60" step="1"></label>
+    <div class="full tog">
+      <button id="tX" aria-pressed="false">Spiegeln ↔</button>
+      <button id="tY" aria-pressed="false">Spiegeln ↕</button>
+      <button id="tBg" aria-pressed="false">Heller Hintergrund</button>
+      <button id="tUp" aria-pressed="false">GROSSBUCHSTABEN</button>
+    </div>
+  </div>
+  <h2>Teilnehmer</h2>
+  <div class="set">
+    <label>Name Sprecher 1<input id="n1"></label>
+    <label>Farbe<input type="color" id="c1"></label>
+    <label>Name Sprecher 2<input id="n2"></label>
+    <label>Farbe<input type="color" id="c2"></label>
+  </div>
+</aside>
+</main>
+
+<style>
+#pr{position:fixed;inset:0;z-index:50;background:#000;display:none;touch-action:none;user-select:none;-webkit-user-select:none}
+#pr.on{display:block}
+.stage{overflow:hidden;--fg:#fff;background:var(--sbg,#000);color:var(--fg)}
+.stage.light{--sbg:#fff;--fg:#111}
+.flip{position:absolute;inset:0;overflow:hidden}
+.ct{position:relative;will-change:transform}
+.ct p{margin:0 0 .35em}
+.ct .gap{height:.6em}
+.ct .who{font-family:Inter,sans-serif;font-weight:700;font-size:max(13px,.34em);letter-spacing:.02em;margin:.5em 0 .1em;display:inline-block;padding:.1em .55em;border-radius:.4em;background:var(--sc);color:#000}
+.ct .s1{--sc:var(--c1)}.ct .s2{--sc:var(--c2)}
+.ct p.s1,.ct p.s2{color:var(--sc)}
+.stage.light .ct p.s1,.stage.light .ct p.s2{color:color-mix(in srgb,var(--sc) 45%,#000)}
+.stage.light .ct .who{color:#fff;background:color-mix(in srgb,var(--sc) 45%,#000)}
+.ct .em{font-weight:700;text-decoration:underline;text-decoration-thickness:.07em;text-underline-offset:.15em}
+.ct .pz{opacity:.45;letter-spacing:.2em}
+.ct .w{transition:opacity .25s}
+.ct .w.done{opacity:.38}
+.ct .w.now{box-shadow:0 .08em 0 var(--acc)}
+.rl{position:absolute;left:0;right:0;height:1.5em;transform:translateY(-50%);background:linear-gradient(transparent,#ffffff10 30%,#ffffff10 70%,transparent);pointer-events:none}
+.stage.light .rl{background:linear-gradient(transparent,#0000000d 30%,#0000000d 70%,transparent)}
+.rl::before,.rl::after{content:"";position:absolute;top:50%;transform:translateY(-50%);border:.32em solid transparent}
+.rl::before{left:0;border-left-color:var(--acc)}
+.rl::after{right:0;border-right-color:var(--acc)}
+.shade{position:absolute;left:0;right:0;top:0;height:18%;background:linear-gradient(var(--sbg,#000),transparent);pointer-events:none}
+</style>
+<div id="pr" role="dialog" aria-label="Teleprompter">
+  <div class="stage" id="stage" style="position:absolute;inset:0"></div>
+
+  <style>
+  .ctl{position:absolute;left:0;right:0;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 12px;background:#000000d9;color:#fff;transition:opacity .3s,transform .3s;font-family:Inter,sans-serif;z-index:3}
+  .ctl.top{top:0}.ctl.bot{bottom:0;gap:10px}
+  #pr.hide .ctl{opacity:0;pointer-events:none}
+  #pr.hide .ctl.top{transform:translateY(-100%)}#pr.hide .ctl.bot{transform:translateY(100%)}
+  .ctl button{background:#1d1d22;border-color:#34343b;color:#fff;padding:0 12px;font-size:15px}
+  .ctl button[aria-pressed=true]{background:#fff;color:#000}
+  .ctl .sp{flex:1}
+  .seg{display:flex;border:1px solid #34343b;border-radius:10px;overflow:hidden}
+  .seg button{border:0;border-radius:0}
+  #play{background:var(--acc);border-color:var(--acc);font-weight:700;min-width:120px}
+  #play.live{background:#fff;color:var(--acc)}
+  .val{min-width:3.2em;text-align:center;font-variant-numeric:tabular-nums;font-size:15px}
+  .prog{flex:1 1 200px;height:6px;background:#2a2a30;border-radius:3px;overflow:hidden}
+  .prog i{display:block;height:100%;width:0;background:var(--acc)}
+  #stat{font-size:14px;color:#c9c9d0}
+  #heard{font-size:14px;color:#8d8d96;max-width:40ch;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;direction:rtl;text-align:left}
+  #count{position:absolute;inset:0;display:none;place-items:center;font:700 30vmin/1 Inter,sans-serif;color:var(--acc);z-index:2;pointer-events:none}
+  #count.on{display:grid}
+  #note{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:4;background:#111;color:#fff;border:1px solid #333;border-radius:14px;padding:18px 20px;max-width:min(480px,90vw);font:16px/1.5 Inter,sans-serif;display:none}
+  #note.on{display:block}
+  #note button{margin-top:12px}
+  </style>
+  <div class="ctl top">
+    <button id="back">← Editor</button>
+    <div class="seg" role="group" aria-label="Steuerung">
+      <button id="mVoice" aria-pressed="true">Stimme</button>
+      <button id="mTempo" aria-pressed="false">Tempo</button>
+    </div>
+    <button id="play">Start</button>
+    <span class="sp"></span>
+    <button id="aDn" aria-label="Schrift kleiner">A−</button>
+    <button id="aUp" aria-label="Schrift größer">A+</button>
+    <button id="pX" aria-pressed="false">↔</button>
+    <button id="pY" aria-pressed="false">↕</button>
+    <button id="fs">Vollbild</button>
+  </div>
+  <div class="ctl bot">
+    <button id="home" aria-label="Zum Anfang">⏮</button>
+    <span id="tempoBox" style="display:flex;gap:6px;align-items:center"><button id="sDn" aria-label="Langsamer">−</button><span class="val" id="sVal"></span><button id="sUp" aria-label="Schneller">+</button></span>
+    <div class="prog"><i id="progI"></i></div>
+    <span id="stat"></span>
+    <span id="heard"></span>
+  </div>
+  <div id="count"></div>
+  <div id="note"><div id="noteTx"></div><button id="noteOk">OK</button></div>
+</div>
+
+<script>
+{
+const $=s=>document.getElementById(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const SAMPLE=`1: Servus und herzlich willkommen bei Ledermair Reisen!
+1: Heute zeige ich euch etwas ganz Besonderes: unseren *Steyr-Oldtimerbus*.
+2: Und ich darf heute mitfahren. [PAUSE] Wie alt ist der eigentlich?
+1: Älter als wir beide zusammen – und trotzdem bringt er jede Hochzeitsgesellschaft sicher ans Ziel.
+2: Das glaub ich sofort. Für welche Anlässe kann man ihn buchen?
+1: Für Hochzeiten, Firmenausflüge, Sommerfeste und Jubiläen. Einfach anfragen – wir planen den Rest.
+2: Klingt nach einem perfekten Tag in Tirol.
+1: Genau so ist es. [PAUSE] Wir sehen uns an Bord!`;
+const LS='tp-standalone:v1';
+const DEF={font:'Atkinson Hyperlegible',size:60,lh:1.35,margin:8,read:35,mx:false,my:false,light:false,up:false,n1:'Sprecher 1',n2:'Sprecher 2',c1:'#ffffff',c2:'#ffd25e',speed:10,mode:'voice',lang:'de-AT'};
+let st=null;
+try{st=JSON.parse(localStorage.getItem(LS))}catch(e){}
+if(!st||!Array.isArray(st.scripts)||!st.scripts.length)st={scripts:[{id:'s'+Date.now(),title:'Beispiel: Oldtimer-Video',text:SAMPLE}],cur:null,set:{}};
+st.set={...DEF,...st.set};
+if(!st.scripts.find(s=>s.id===st.cur))st.cur=st.scripts[0].id;
+let saveT;
+const save=()=>{clearTimeout(saveT);saveT=setTimeout(()=>{try{localStorage.setItem(LS,JSON.stringify(st))}catch(e){}},250)};
+const cur=()=>st.scripts.find(s=>s.id===st.cur);
+const S=st.set;
+
+/* ---------- parsing ---------- */
+const norm=w=>w.toLowerCase().replace(/ß/g,'ss').replace(/[^\p{L}\p{N}]/gu,'');
+function parse(text){
+  const out=[],words=[];let sp=0,last=-1,em=false;
+  for(const raw of text.split('\n')){
+    let line=raw;const m=line.match(/^\s*([12])\s*:\s*/);
+    if(m){sp=+m[1];line=line.slice(m[0].length)}
+    if(!line.trim()){out.push('<div class="gap"></div>');continue}
+    let h='';
+    if(sp&&sp!==last){h=`<div class="who s${sp}">${esc(sp==1?S.n1:S.n2)}</div>`;last=sp}
+    let p=`<p class="s${sp}">`;
+    for(let t of line.split(/\s+/)){
+      if(!t)continue;
+      if(/^\[pause\][.,!?]?$/i.test(t)){p+='<span class="pz">· · ·</span> ';continue}
+      const a=t.startsWith('*'),b=t.length>1&&/\*[^\p{L}\p{N}]*$/u.test(t);
+      t=t.replace(/\*/g,'');if(a)em=true;
+      const n=norm(t),c=em?' em':'';
+      if(b)em=false;
+      if(!t)continue;
+      if(!n){p+=`<span class="${c}">${esc(t)}</span> `;continue}
+      p+=`<span class="w${c}" data-i="${words.length}">${esc(t)}</span> `;words.push(n);
+    }
+    out.push(h+p+'</p>');
+  }
+  return{html:out.join(''),words};
+}
+function styleStage(stage,scale){
+  stage.classList.toggle('light',S.light);
+  stage.style.setProperty('--c1',S.c1);stage.style.setProperty('--c2',S.c2);
+  const f=stage.querySelector('.flip'),ct=stage.querySelector('.ct');
+  f.style.transform=`scale(${S.mx?-1:1},${S.my?-1:1})`;
+  ct.style.fontFamily=`"${S.font}",system-ui,sans-serif`;
+  ct.style.fontSize=(S.size*scale)+'px';
+  ct.style.lineHeight=S.lh;
+  ct.style.paddingLeft=ct.style.paddingRight=`max(16px,${S.margin}%)`;
+  ct.style.textTransform=S.up?'uppercase':'none';
+  stage.querySelector('.rl').style.top=S.read+'%';
+  stage.querySelector('.rl').style.fontSize=(S.size*scale)+'px';
+}
+function buildStage(stage){stage.innerHTML='<div class="flip"><div class="ct"></div><div class="shade"></div><div class="rl"></div></div>'}
+
+/* ---------- editor ---------- */
+const txt=$('txt'),title=$('title'),pick=$('pick'),pvStage=$('pvStage');
+buildStage(pvStage);
+function fillPick(){pick.innerHTML=st.scripts.map(s=>`<option value="${esc(s.id)}">${esc(s.title||'Ohne Titel')}</option>`).join('');pick.value=st.cur}
+function loadCur(){const c=cur();txt.value=c.text;title.value=c.title;stats();preview()}
+function stats(){
+  const n=parse(txt.value).words.length,sec=Math.round(n/130*60);
+  $('sW').textContent=n;$('sT').textContent=Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');
+}
+let pvT;
+function preview(){
+  clearTimeout(pvT);pvT=setTimeout(()=>{
+    const ct=pvStage.querySelector('.ct'),h=pvStage.clientHeight;
+    ct.innerHTML=parse(txt.value).html;
+    const sc=Math.max(.22,Math.min(.5,pvStage.clientWidth/1100));
+    styleStage(pvStage,sc);
+    ct.style.paddingTop=(h*S.read/100-S.size*sc*S.lh/2)+'px';
+  },120);
+}
+function setUI(){
+  for(const k of['size','lh','margin','read'])$(k).value=S[k];
+  $('oSize').textContent=S.size+' px';$('oLh').textContent=(+S.lh).toFixed(2);$('oMargin').textContent=S.margin+' %';$('oRead').textContent=S.read+' %';
+  $('font').value=S.font;$('lang').value=S.lang;
+  $('n1').value=S.n1;$('n2').value=S.n2;$('c1').value=S.c1;$('c2').value=S.c2;
+  $('l1').textContent=S.n1||'Sprecher 1';$('l2').textContent=S.n2||'Sprecher 2';
+  $('d1').style.background=S.c1;$('d2').style.background=S.c2;$('d1').style.outline='1px solid #8888';$('d2').style.outline='1px solid #8888';
+  $('tX').ariaPressed=$('pX').ariaPressed=S.mx;$('tY').ariaPressed=$('pY').ariaPressed=S.my;
+  $('tBg').ariaPressed=S.light;$('tUp').ariaPressed=S.up;
+}
+txt.addEventListener('input',()=>{cur().text=txt.value;save();stats();preview()});
+title.addEventListener('input',()=>{cur().title=title.value;save();fillPick()});
+pick.addEventListener('change',()=>{st.cur=pick.value;save();loadCur()});
+$('new').addEventListener('click',()=>{const s={id:'s'+Date.now(),title:'Neues Skript',text:'1: '};st.scripts.unshift(s);st.cur=s.id;save();fillPick();loadCur();txt.focus()});
+let delArm=0;
+$('del').addEventListener('click',()=>{
+  const b=$('del');
+  if(!delArm){delArm=setTimeout(()=>{delArm=0;b.textContent='Löschen'},3000);b.textContent='Wirklich löschen?';return}
+  clearTimeout(delArm);delArm=0;b.textContent='Löschen';
+  st.scripts=st.scripts.filter(s=>s.id!==st.cur);
+  if(!st.scripts.length)st.scripts.push({id:'s'+Date.now(),title:'Neues Skript',text:'1: '});
+  st.cur=st.scripts[0].id;save();fillPick();loadCur();
+});
+function lineStart(){const v=txt.value,p=txt.selectionStart;return v.lastIndexOf('\n',p-1)+1}
+function setSpeaker(n){
+  const v=txt.value,s=lineStart(),rest=v.slice(s).replace(/^\s*[12]\s*:\s*/,'');
+  txt.value=v.slice(0,s)+n+': '+rest;const c=s+3;txt.setSelectionRange(c,c);txt.focus();txt.dispatchEvent(new Event('input'));
+}
+function wrap(a,b){
+  const s=txt.selectionStart,e=txt.selectionEnd,v=txt.value;
+  txt.value=v.slice(0,s)+a+v.slice(s,e)+b+v.slice(e);
+  txt.setSelectionRange(s+a.length,e+a.length);txt.focus();txt.dispatchEvent(new Event('input'));
+}
+$('b1').addEventListener('click',()=>setSpeaker(1));
+$('b2').addEventListener('click',()=>setSpeaker(2));
+$('bEm').addEventListener('click',()=>wrap('*','*'));
+$('bPz').addEventListener('click',()=>wrap(' [PAUSE] ',''));
+$('bCopy').addEventListener('click',()=>{
+  const m=$('sMsg');
+  try{navigator.clipboard.writeText(txt.value).then(()=>m.textContent='Text kopiert.',()=>m.textContent='Kopieren nicht möglich – bitte markieren und kopieren.')}catch(e){m.textContent='Kopieren nicht möglich.'}
+  setTimeout(()=>m.textContent='',3000);
+});
+for(const k of['size','lh','margin','read'])$(k).addEventListener('input',e=>{S[k]=+e.target.value;save();setUI();preview()});
+$('font').addEventListener('change',e=>{S.font=e.target.value;save();preview()});
+$('lang').addEventListener('change',e=>{S.lang=e.target.value;save()});
+for(const k of['n1','n2','c1','c2'])$(k).addEventListener('input',e=>{S[k]=e.target.value;save();setUI();preview()});
+const toggles={tX:'mx',tY:'my',tBg:'light',tUp:'up',pX:'mx',pY:'my'};
+for(const[id,k]of Object.entries(toggles))$(id).addEventListener('click',()=>{S[k]=!S[k];save();setUI();preview();if(P.open){styleStage(stage,1);layout()}});
+
+/* ---------- prompter ---------- */
+const pr=$('pr'),stage=$('stage');buildStage(stage);
+const ct=stage.querySelector('.ct');
+const P={open:false,words:[],els:[],pos:0,off:0,target:0,playing:false,last:0,drag:null,t0:0,acc:0};
+const readY=()=>stage.clientHeight*S.read/100;
+const maxOff=()=>Math.max(0,ct.scrollHeight-stage.clientHeight);
+function layout(){
+  ct.style.paddingTop=readY()+'px';ct.style.paddingBottom=stage.clientHeight+'px';
+  if(S.mode==='voice'){P.target=tgt(P.pos);if(!P.playing)P.off=P.target}
+}
+function tgt(i){const e=P.els[Math.min(i,P.els.length-1)];return e?e.offsetTop+e.offsetHeight/2-readY():0}
+function wordAt(){
+  const y=P.off+readY();let lo=0,hi=P.els.length-1,r=0;
+  while(lo<=hi){const m=(lo+hi)>>1;if(P.els[m].offsetTop<=y){r=m;lo=m+1}else hi=m-1}
+  return r;
+}
+function mark(n){
+  n=Math.max(0,Math.min(n,P.els.length));
+  const a=Math.min(P.pos,n),b=Math.max(P.pos,n);
+  for(let i=Math.max(0,a-1);i<=Math.min(b+1,P.els.length-1);i++){P.els[i].classList.toggle('done',S.mode==='voice'&&i<n);P.els[i].classList.toggle('now',S.mode==='voice'&&i===n)}
+  P.pos=n;P.target=tgt(n);
+}
+function clearMarks(){for(const e of P.els)e.classList.remove('done','now')}
+let wl=null;
+function wake(){try{navigator.wakeLock&&navigator.wakeLock.request('screen').then(l=>wl=l,()=>{})}catch(e){}}
+function openPr(){
+  const r=parse(cur().text);ct.innerHTML=r.html;P.words=r.words;P.els=[...ct.querySelectorAll('.w')];
+  P.open=true;P.playing=false;P.pos=0;P.acc=0;pr.classList.add('on');pr.classList.remove('hide');
+  document.body.style.overflow='hidden';
+  styleStage(stage,1);layout();P.off=S.mode==='voice'?tgt(0):0;P.target=P.off;mark(0);if(S.mode!=='voice')clearMarks();
+  modeUI();wake();P.last=0;requestAnimationFrame(tick);
+}
+function closePr(){
+  stop();P.open=false;pr.classList.remove('on');document.body.style.overflow='';
+  try{wl&&wl.release()}catch(e){}wl=null;
+  try{document.fullscreenElement&&document.exitFullscreen()}catch(e){}
+}
+$('go').addEventListener('click',openPr);
+$('back').addEventListener('click',closePr);
+const pxps=()=>S.speed*0.07*S.size*S.lh;
+function fmt(s){s=Math.max(0,Math.round(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
+function tick(t){
+  if(!P.open)return;
+  const dt=P.last?Math.min(.05,(t-P.last)/1000):0;P.last=t;
+  if(!P.drag){
+    if(S.mode==='tempo'&&P.playing){P.off+=pxps()*dt;if(P.off>=maxOff()){P.off=maxOff();stop()}}
+    else if(S.mode==='voice')P.off+=(P.target-P.off)*Math.min(1,dt*3.5);
+  }
+  P.off=Math.max(0,Math.min(P.off,maxOff()));
+  ct.style.transform=`translateY(${-P.off}px)`;
+  if(P.playing)P.acc+=dt;
+  $('progI').style.width=(maxOff()?P.off/maxOff()*100:0)+'%';
+  if(S.mode==='tempo')$('stat').textContent=fmt(P.acc);
+  requestAnimationFrame(tick);
+}
+
+/* controls */
+let hideT;
+function poke(){pr.classList.remove('hide');clearTimeout(hideT);if(P.playing)hideT=setTimeout(()=>pr.classList.add('hide'),3000)}
+function modeUI(){
+  $('mVoice').ariaPressed=S.mode==='voice';$('mTempo').ariaPressed=S.mode==='tempo';
+  $('tempoBox').style.display=S.mode==='tempo'?'flex':'none';
+  $('heard').style.display=S.mode==='voice'?'':'none';
+  $('sVal').textContent=S.speed;
+  const pl=$('play');
+  pl.textContent=P.playing?(S.mode==='voice'?'● Hört zu':'Pause'):(S.mode==='voice'?'Mikro starten':'Start');
+  pl.classList.toggle('live',P.playing&&S.mode==='voice');
+  if(S.mode==='voice')$('stat').textContent=D===undefined?'Sprachsteuerung wird geprüft …':D?(P.playing?'Folgt deiner Stimme':'Mikro aus'):'Sprachsteuerung hier nicht verfügbar';
+}
+function setMode(m){
+  if(m===S.mode)return;stop();S.mode=m;save();
+  if(m==='voice'){mark(wordAt());}else clearMarks();
+  modeUI();
+}
+$('mVoice').addEventListener('click',()=>setMode('voice'));
+$('mTempo').addEventListener('click',()=>setMode('tempo'));
+let cdT=null;
+function countdown(fn){
+  const c=$('count');let n=3;c.textContent=n;c.classList.add('on');
+  cdT=setInterval(()=>{n--;if(n<=0){clearInterval(cdT);cdT=null;c.classList.remove('on');fn()}else c.textContent=n},700);
+}
+function stop(){
+  if(cdT){clearInterval(cdT);cdT=null;$('count').classList.remove('on')}
+  if(P.playing&&S.mode==='voice'&&D){try{D.stop().catch(()=>{})}catch(e){}}
+  P.playing=false;modeUI();poke();
+}
+function play(){
+  if(P.playing||cdT){stop();return}
+  if(S.mode==='voice'){
+    if(!D){note('Dieser Browser bietet keine Spracherkennung. Nutze Chrome (Android) oder Safari (iPad) – oder hier den Tempo-Modus.');return}
+    heardF='';heardP='';
+    let pr0;try{pr0=D.start()}catch(e){micErr(e);return}
+    Promise.resolve(pr0).catch(micErr);
+    P.playing=true;P.acc=0;modeUI();poke();return;
+  }
+  countdown(()=>{P.playing=true;modeUI();poke()});
+}
+function micErr(e){
+  P.playing=false;const s=String(e&&(e.code||e.reason||e.message)||e);
+  note(s.includes('not_granted')?'Mikrofon wurde nicht freigegeben. Du kannst im Tempo-Modus weiterlesen.':'Mikrofon konnte nicht gestartet werden. Tippe nochmal auf „Mikro starten“ oder nutze den Tempo-Modus.');
+  modeUI();
+}
+function note(t){$('noteTx').textContent=t;$('note').classList.add('on')}
+$('noteOk').addEventListener('click',()=>$('note').classList.remove('on'));
+$('play').addEventListener('click',play);
+$('home').addEventListener('click',()=>{P.acc=0;if(S.mode==='voice'){heardF='';heardP='';mark(0)}else P.off=0;poke()});
+const spd=d=>{const st5=S.speed+d>20||(S.speed>20&&d<0);S.speed=Math.max(1,Math.min(100,S.speed+(st5?d*5:d)));save();modeUI();poke()};
+$('sDn').addEventListener('click',()=>spd(-1));$('sUp').addEventListener('click',()=>spd(1));
+const fsz=d=>{const w=wordAt();S.size=Math.max(28,Math.min(130,S.size+d));save();setUI();styleStage(stage,1);layout();if(S.mode==='voice')mark(P.pos);else P.off=tgt(w);preview();poke()};
+$('aDn').addEventListener('click',()=>fsz(-6));$('aUp').addEventListener('click',()=>fsz(6));
+$('fs').addEventListener('click',()=>{
+  const el=document.documentElement;
+  try{if(document.fullscreenElement||document.webkitFullscreenElement){(document.exitFullscreen||document.webkitExitFullscreen).call(document)}else{const r=(el.requestFullscreen||el.webkitRequestFullscreen).call(el);r&&r.catch&&r.catch(()=>{})}}catch(e){}
+});
+addEventListener('resize',()=>{if(P.open)layout();preview()});
+
+/* touch / wheel */
+stage.addEventListener('pointerdown',e=>{P.drag={y:e.clientY,o:P.off,moved:0};stage.setPointerCapture(e.pointerId)});
+stage.addEventListener('pointermove',e=>{
+  if(!P.drag)return;let dy=e.clientY-P.drag.y;if(S.my)dy=-dy;
+  P.drag.moved=Math.max(P.drag.moved,Math.abs(dy));
+  if(P.drag.moved>6){P.off=Math.max(0,Math.min(P.drag.o-dy,maxOff()));P.target=P.off}
+});
+const endDrag=()=>{
+  if(!P.drag)return;const tap=P.drag.moved<=6;P.drag=null;
+  if(tap){pr.classList.contains('hide')?poke():(P.playing&&pr.classList.add('hide'))}
+  else if(S.mode==='voice'){heardF='';heardP='';mark(wordAt())}
+};
+stage.addEventListener('pointerup',endDrag);stage.addEventListener('pointercancel',endDrag);
+stage.addEventListener('wheel',e=>{e.preventDefault();P.off=Math.max(0,Math.min(P.off+(S.my?-1:1)*e.deltaY,maxOff()));P.target=P.off;if(S.mode==='voice'){clearTimeout(P.wt);P.wt=setTimeout(()=>mark(wordAt()),300)}},{passive:false});
+
+/* keyboard + bluetooth remotes */
+addEventListener('keydown',e=>{
+  if(!P.open)return;
+  const line=S.size*S.lh;let h=true;
+  switch(e.key){
+    case ' ':case 'Enter':play();break;
+    case 'ArrowDown':case 'PageDown':case 'ArrowRight':
+      if(S.mode==='voice'){heardF='';heardP='';mark(Math.min(P.els.length-1,wordAt()+6))}else if(e.key==='ArrowRight')spd(1);else P.off+=line*2;break;
+    case 'ArrowUp':case 'PageUp':case 'ArrowLeft':
+      if(S.mode==='voice'){heardF='';heardP='';mark(Math.max(0,wordAt()-6))}else if(e.key==='ArrowLeft')spd(-1);else P.off-=line*2;break;
+    case 'Home':$('home').click();break;
+    case 'm':case 'M':$('pX').click();break;
+    case 'Escape':closePr();break;
+    default:h=false;
+  }
+  if(h){e.preventDefault();poke()}
+});
+
+/* ---------- voice tracking ---------- */
+let D,heardF='',heardP='';
+function lev1(a,b){
+  if(Math.abs(a.length-b.length)>1)return false;
+  let i=0,j=0,d=0;
+  while(i<a.length&&j<b.length){if(a[i]===b[j]){i++;j++;continue}if(++d>1)return false;if(a.length>b.length)i++;else if(b.length>a.length)j++;else{i++;j++}}
+  return d+(a.length-i)+(b.length-j)<=1;
+}
+function sim(a,b){
+  if(a===b)return true;
+  if(a.length>=4&&b.length>=4&&(a.startsWith(b)||b.startsWith(a)))return true;
+  return a.length>=5&&lev1(a,b);
+}
+function track(){
+  const sp=(heardF+' '+heardP).split(/\s+/).map(norm).filter(Boolean).slice(-7);
+  $('heard').textContent=(heardF+' '+heardP).trim().split(/\s+/).slice(-8).join(' ');
+  if(!sp.length||!P.words.length)return;
+  const W=P.words,L=sp.length,lo=Math.max(0,P.pos-3),hi=Math.min(W.length-1,P.pos+35);
+  let best=-1,bs=-1;
+  for(let j=lo;j<=hi;j++){
+    if(!sim(W[j],sp[L-1]))continue;
+    let sc=2,si=j-1;
+    for(let k=L-2;k>=0&&si>=0;k--){for(let m=si;m>=Math.max(0,si-2);m--){if(sim(W[m],sp[k])){sc++;si=m-1;break}}}
+    sc-=Math.abs(j-P.pos)*0.03;
+    if(sc>bs){bs=sc;best=j}
+  }
+  if(best<0)return;
+  const near=best>=P.pos-1&&best<=P.pos+2;
+  if(bs>=3.2||(near&&bs>=1.85))mark(best+1);
+  if(P.pos>=P.els.length)$('stat').textContent='Ende erreicht';
+}
+function makeD(){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR)return null;
+  let rec=null,want=false,cP,cF,cS;
+  const mk=()=>{
+    const r=new SR();r.continuous=true;r.interimResults=true;
+    r.onresult=e=>{let im='';for(let i=e.resultIndex;i<e.results.length;i++){const t=e.results[i][0].transcript;if(e.results[i].isFinal)cF&&cF({text:t});else im+=' '+t}cP&&cP({text:im.trim()})};
+    r.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'){want=false;micErr('not_granted')}};
+    r.onstart=()=>cS&&cS({state:'listening'});
+    r.onend=()=>{if(want){setTimeout(()=>{if(!want)return;try{r.start()}catch(x){want=false;cS&&cS({state:'idle'})}},120)}else cS&&cS({state:'idle'})};
+    return r;
+  };
+  return{
+    start(){want=true;rec=rec||mk();rec.lang=S.lang||'de-AT';try{rec.start()}catch(e){}return Promise.resolve()},
+    stop(){want=false;try{rec&&rec.stop()}catch(e){}return Promise.resolve()},
+    onPartial:f=>{cP=f},onFinal:f=>{cF=f},onState:f=>{cS=f}
+  };
+}
+D=makeD();
+if(!D&&S.mode==='voice'){S.mode='tempo';save()}
+if(D){
+  D.onPartial(({text})=>{heardP=text||'';track()});
+  D.onFinal(({text})=>{heardF=(heardF+' '+(text||'')).trim().split(/\s+/).slice(-30).join(' ');heardP='';track()});
+  D.onState(({state})=>{const on=state==='listening';if(S.mode==='voice'&&P.playing!==on){P.playing=on;modeUI();poke()}});
+}
+$('mVoice').title=D?'':'Dieser Browser hat keine Spracherkennung';
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+
+fillPick();setUI();loadCur();
+}
+</script>
+</body>
+</html>
